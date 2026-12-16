@@ -74,7 +74,7 @@ body::after{
 .progress-fill{height:100%; width:0%; background:linear-gradient(90deg,var(--grn),var(--cyn)); transition:width .55s cubic-bezier(.2,.8,.2,1); box-shadow:0 0 14px rgba(37,224,138,.7)}
 
 /* ---------- layout ---------- */
-main{padding:20px 16px 96px; max-width:760px; margin:0 auto}
+main{padding:20px 16px 120px; max-width:760px; margin:0 auto}
 .view{animation:fade .35s ease both}
 @keyframes fade{from{opacity:0; transform:translateY(8px)} to{opacity:1; transform:none}}
 .hidden{display:none !important}
@@ -168,9 +168,10 @@ pre.blob{
 /* ---------- console ---------- */
 .con-btn{
   position:fixed; right:14px; bottom:calc(14px + env(safe-area-inset-bottom)); z-index:60;
-  display:inline-flex; align-items:center; gap:7px; padding:11px 14px; border-radius:999px;
-  border:1px solid rgba(45,212,239,.4); background:rgba(9,16,22,.92); color:var(--cyn);
-  font-family:inherit; font-size:12px; letter-spacing:.08em; cursor:pointer;
+  display:inline-flex; align-items:center; justify-content:center; width:46px; height:46px;
+  padding:0; border-radius:50%; border:1px solid rgba(45,212,239,.4);
+  background:rgba(9,16,22,.92); color:var(--cyn);
+  font-family:inherit; font-size:13px; font-weight:700; letter-spacing:0; cursor:pointer;
   box-shadow:0 8px 26px rgba(0,0,0,.55); backdrop-filter:blur(10px);
 }
 .con-btn:active{transform:scale(.96)}
@@ -285,7 +286,7 @@ pre.blob{
   </main>
 </div>
 
-<button class="con-btn" id="conBtn">&gt;_ console</button>
+<button class="con-btn" id="conBtn" aria-label="Open the page console" title="Page console">&gt;_</button>
 <div class="con-panel hidden" id="conPanel">
   <div class="con-head"><span>PAGE CONSOLE</span><button id="conClose">close</button></div>
   <div class="con-log" id="conLog"></div>
