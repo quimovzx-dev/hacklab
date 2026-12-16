@@ -1,0 +1,853 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+<title>HACKLAB — six bugs, one goal</title>
+<meta name="description" content="A tiny, deliberately broken website. Six real bugs. Find them, exploit them, capture the flags."/>
+<meta name="theme-color" content="#06080b"/>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2306080b'/%3E%3Ctext x='16' y='23' font-size='15' text-anchor='middle' fill='%2325e08a' font-family='monospace'%3E%3E_%3C/text%3E%3C/svg%3E"/>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+:root{
+  --bg:#06080b; --panel:#0c1119; --panel2:#0f1620; --line:#1b2634;
+  --txt:#e7eef6; --mut:#8497a8; --dim:#5d7083;
+  --grn:#25e08a; --cyn:#2dd4ef; --amb:#ffc857; --red:#ff5470; --vio:#a78bfa;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  --r:14px;
+}
+html,body{margin:0;padding:0}
+body{
+  background:var(--bg); color:var(--txt); font-family:var(--mono); font-size:15px; line-height:1.55;
+  min-height:100vh; overflow-x:hidden; -webkit-text-size-adjust:100%;
+  -webkit-tap-highlight-color:transparent;
+}
+body::before{
+  content:""; position:fixed; inset:0; z-index:0; pointer-events:none;
+  background:
+    radial-gradient(900px 520px at 12% -12%, rgba(37,224,138,.13), transparent 62%),
+    radial-gradient(760px 520px at 102% -4%, rgba(45,212,239,.11), transparent 58%),
+    radial-gradient(700px 600px at 50% 120%, rgba(167,139,250,.07), transparent 60%);
+}
+body::after{
+  content:""; position:fixed; inset:0; z-index:0; pointer-events:none; opacity:.5;
+  background-image:
+    linear-gradient(rgba(255,255,255,.028) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,.028) 1px, transparent 1px);
+  background-size:44px 44px;
+  mask-image:radial-gradient(circle at 50% 20%, #000 0%, transparent 78%);
+  -webkit-mask-image:radial-gradient(circle at 50% 20%, #000 0%, transparent 78%);
+}
+.wrap{position:relative; z-index:1}
+
+/* ---------- top bar ---------- */
+.topbar{
+  position:sticky; top:0; z-index:40; display:flex; align-items:center; gap:10px;
+  padding:12px 16px calc(12px) 16px; border-bottom:1px solid var(--line);
+  background:rgba(6,8,11,.82); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
+}
+.brand{display:flex; align-items:center; gap:9px; font-weight:700; letter-spacing:.14em; font-size:14px}
+.logo{
+  display:grid; place-items:center; width:28px; height:28px; border-radius:8px;
+  background:linear-gradient(145deg, rgba(37,224,138,.22), rgba(45,212,239,.14));
+  border:1px solid rgba(37,224,138,.45); color:var(--grn); font-size:15px;
+  box-shadow:0 0 18px rgba(37,224,138,.28);
+}
+.brand b{color:var(--grn)}
+.hud{margin-left:auto; display:flex; gap:6px}
+.hud-item{
+  display:flex; flex-direction:column; align-items:flex-end; gap:1px;
+  padding:4px 9px; border:1px solid var(--line); border-radius:10px; background:rgba(15,22,32,.7);
+  min-width:52px;
+}
+.hud-k{font-size:8.5px; letter-spacing:.16em; color:var(--dim)}
+.hud-v{font-size:13px; font-weight:700; font-variant-numeric:tabular-nums}
+.hud-v.g{color:var(--grn)}
+.adminbar{
+  display:none; align-items:center; gap:10px; padding:10px 16px; font-size:12.5px;
+  background:linear-gradient(90deg, rgba(255,84,112,.16), rgba(255,200,87,.08));
+  border-bottom:1px solid rgba(255,84,112,.35); color:#ffd8df;
+}
+.adminbar.on{display:flex}
+.adminbar code{background:rgba(0,0,0,.35); padding:2px 6px; border-radius:6px; color:#fff}
+.progress{height:3px; background:#111a24; position:sticky; top:57px; z-index:39}
+.progress-fill{height:100%; width:0%; background:linear-gradient(90deg,var(--grn),var(--cyn)); transition:width .55s cubic-bezier(.2,.8,.2,1); box-shadow:0 0 14px rgba(37,224,138,.7)}
+
+/* ---------- layout ---------- */
+main{padding:20px 16px 96px; max-width:760px; margin:0 auto}
+.view{animation:fade .35s ease both}
+@keyframes fade{from{opacity:0; transform:translateY(8px)} to{opacity:1; transform:none}}
+.hidden{display:none !important}
+.eyebrow{font-size:10.5px; letter-spacing:.24em; color:var(--grn); margin:0 0 10px}
+h1.hero{font-size:clamp(28px,9vw,44px); line-height:1.06; margin:0 0 12px; letter-spacing:-.02em}
+h1.hero span{background:linear-gradient(96deg,var(--grn),var(--cyn) 70%); -webkit-background-clip:text; background-clip:text; color:transparent}
+.hero-sub{color:var(--mut); font-size:14px; margin:0 0 22px; max-width:52ch}
+.hero-sub b{color:var(--txt)}
+
+/* ---------- level list ---------- */
+.levels{display:flex; flex-direction:column; gap:10px}
+.lvl{
+  display:flex; align-items:center; gap:13px; width:100%; text-align:left; cursor:pointer;
+  padding:14px; border-radius:var(--r); border:1px solid var(--line);
+  background:linear-gradient(160deg, rgba(19,27,38,.92), rgba(11,16,23,.92));
+  color:var(--txt); font-family:inherit; font-size:14px; transition:.22s; position:relative; overflow:hidden;
+}
+.lvl::after{content:""; position:absolute; inset:0; background:linear-gradient(100deg,transparent 30%,rgba(37,224,138,.08),transparent 70%); opacity:0; transition:.3s}
+.lvl:active{transform:scale(.985)}
+@media(hover:hover){.lvl:hover{border-color:rgba(37,224,138,.45); box-shadow:0 6px 26px rgba(0,0,0,.45)} .lvl:hover::after{opacity:1}}
+.lvl-num{
+  flex:0 0 auto; display:grid; place-items:center; width:38px; height:38px; border-radius:11px;
+  border:1px solid var(--line); background:#0a1017; font-weight:700; color:var(--dim); font-size:13px;
+}
+.lvl-main{display:flex; flex-direction:column; gap:2px; min-width:0; flex:1}
+.lvl-name{font-weight:600; letter-spacing:-.01em}
+.lvl-cat{font-size:10px; letter-spacing:.14em; color:var(--dim); text-transform:uppercase}
+.lvl-status{font-size:9.5px; letter-spacing:.14em; padding:4px 8px; border-radius:999px; border:1px solid var(--line); color:var(--dim); white-space:nowrap}
+.lvl[data-state="open"] .lvl-num{border-color:rgba(37,224,138,.55); color:var(--grn); box-shadow:0 0 16px rgba(37,224,138,.22)}
+.lvl[data-state="open"] .lvl-status{color:var(--grn); border-color:rgba(37,224,138,.4); background:rgba(37,224,138,.09)}
+.lvl[data-state="solved"] .lvl-num{background:rgba(37,224,138,.14); border-color:rgba(37,224,138,.6); color:var(--grn)}
+.lvl[data-state="solved"] .lvl-status{color:#06120c; background:var(--grn); border-color:var(--grn); font-weight:700}
+.lvl[data-state="solved"] .lvl-name{color:#bff5da}
+.lvl[data-state="locked"]{opacity:.5; cursor:not-allowed}
+.lvl[data-state="locked"] .lvl-status{letter-spacing:.1em}
+
+/* ---------- level view ---------- */
+.back{
+  display:inline-flex; align-items:center; gap:7px; background:none; border:0; color:var(--mut);
+  font-family:inherit; font-size:12.5px; padding:6px 0; cursor:pointer; margin-bottom:14px;
+}
+.back:active{color:var(--grn)}
+.lvl-head{margin:0 0 18px}
+.lvl-head .tag{display:inline-block; font-size:9.5px; letter-spacing:.18em; color:var(--grn); border:1px solid rgba(37,224,138,.35); background:rgba(37,224,138,.08); padding:3px 8px; border-radius:999px; margin-bottom:10px}
+.lvl-head h2{margin:0 0 8px; font-size:22px; letter-spacing:-.01em}
+.lvl-head p{margin:0; color:var(--mut); font-size:13.5px}
+.card{
+  border:1px solid var(--line); border-radius:var(--r); padding:16px; margin-bottom:14px;
+  background:linear-gradient(165deg, rgba(18,25,35,.92), rgba(10,15,21,.95));
+}
+.card h3{margin:0 0 4px; font-size:13px; letter-spacing:.1em; color:var(--mut); text-transform:uppercase}
+.card .note{color:var(--dim); font-size:12.5px; margin:0 0 12px}
+textarea,input[type=text],input[type=password]{
+  width:100%; font-family:inherit; font-size:14px; color:var(--txt); background:#070c12;
+  border:1px solid var(--line); border-radius:10px; padding:11px 12px; outline:none; transition:.18s;
+}
+textarea:focus,input[type=text]:focus,input[type=password]:focus{border-color:rgba(37,224,138,.55); box-shadow:0 0 0 3px rgba(37,224,138,.1)}
+textarea{min-height:84px; resize:vertical}
+.btn{
+  display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:44px; padding:0 18px;
+  border-radius:11px; border:1px solid rgba(37,224,138,.45); background:rgba(37,224,138,.12);
+  color:#bff5da; font-family:inherit; font-size:13.5px; font-weight:600; cursor:pointer; transition:.18s;
+}
+.btn:active{transform:scale(.97)}
+.btn.solid{background:var(--grn); color:#04120b; border-color:var(--grn)}
+.btn.ghost{background:transparent; border-color:var(--line); color:var(--mut)}
+.btn.wide{width:100%}
+.btn:disabled{opacity:.4; cursor:not-allowed}
+.row{display:flex; gap:9px; flex-wrap:wrap; margin-top:11px}
+.mono-out{
+  margin-top:12px; padding:12px; border-radius:10px; background:#070c12; border:1px dashed var(--line);
+  font-size:12.5px; color:#9fd8bd; white-space:pre-wrap; word-break:break-word; min-height:20px;
+}
+.mono-out.err{color:#ffa9b8; border-color:rgba(255,84,112,.35)}
+pre.blob{
+  margin:10px 0 0; padding:12px; border-radius:10px; background:#070c12; border:1px solid var(--line);
+  font-size:11.5px; line-height:1.5; color:#8fd0c4; overflow-x:auto; white-space:pre-wrap; word-break:break-all;
+}
+.kv{display:grid; grid-template-columns:88px 1fr; gap:6px 10px; font-size:13px; margin:0}
+.kv dt{color:var(--dim); font-size:11px; letter-spacing:.1em; text-transform:uppercase; padding-top:2px}
+.kv dd{margin:0; word-break:break-word}
+
+/* flags panel */
+.flagbox{border-color:rgba(37,224,138,.28); background:linear-gradient(165deg, rgba(16,32,25,.75), rgba(10,15,21,.95))}
+.flagrow{display:flex; gap:9px; margin-top:4px}
+.flagrow input{flex:1}
+.flagrow .btn{flex:0 0 auto; padding:0 16px}
+.hint-out{margin-top:10px; font-size:12.5px; color:#ffe0a8; background:rgba(255,200,87,.07); border:1px solid rgba(255,200,87,.25); border-radius:10px; padding:11px 12px; white-space:pre-wrap; word-break:break-word}
+.hint-out code{color:#fff; background:rgba(0,0,0,.4); padding:1px 5px; border-radius:5px}
+
+/* ---------- console ---------- */
+.con-btn{
+  position:fixed; right:14px; bottom:calc(14px + env(safe-area-inset-bottom)); z-index:60;
+  display:inline-flex; align-items:center; gap:7px; padding:11px 14px; border-radius:999px;
+  border:1px solid rgba(45,212,239,.4); background:rgba(9,16,22,.92); color:var(--cyn);
+  font-family:inherit; font-size:12px; letter-spacing:.08em; cursor:pointer;
+  box-shadow:0 8px 26px rgba(0,0,0,.55); backdrop-filter:blur(10px);
+}
+.con-btn:active{transform:scale(.96)}
+.con-panel{
+  position:fixed; left:0; right:0; bottom:0; z-index:70; max-height:62vh; display:flex; flex-direction:column;
+  background:#080d13; border-top:1px solid rgba(45,212,239,.3); border-radius:16px 16px 0 0;
+  box-shadow:0 -18px 50px rgba(0,0,0,.7); padding-bottom:env(safe-area-inset-bottom);
+  animation:up .26s cubic-bezier(.2,.8,.2,1) both;
+}
+@keyframes up{from{transform:translateY(100%)} to{transform:none}}
+.con-head{display:flex; align-items:center; gap:10px; padding:11px 14px; border-bottom:1px solid var(--line); font-size:11px; letter-spacing:.18em; color:var(--cyn)}
+.con-head button{margin-left:auto; background:none; border:0; color:var(--mut); font-family:inherit; font-size:12px; cursor:pointer; padding:6px}
+.con-log{flex:1; overflow-y:auto; padding:10px 14px; font-size:12px; line-height:1.6}
+.con-line{white-space:pre-wrap; word-break:break-word; padding:3px 0}
+.con-line .p{color:var(--grn)}
+.con-line .e{color:var(--red)}
+.con-form{display:flex; align-items:center; gap:8px; padding:10px 14px 14px; border-top:1px solid var(--line)}
+.con-form span{color:var(--grn); font-size:13px}
+.con-form input{flex:1; background:#05090d; border:1px solid var(--line); border-radius:9px; padding:10px 11px; color:var(--txt); font-family:inherit; font-size:13px; outline:none}
+.con-form input:focus{border-color:rgba(45,212,239,.5)}
+
+/* ---------- toast + cleared ---------- */
+.toast{
+  position:fixed; left:50%; transform:translate(-50%,20px); bottom:78px; z-index:80;
+  padding:11px 16px; border-radius:11px; font-size:12.5px; opacity:0; pointer-events:none;
+  background:#0d1a14; border:1px solid rgba(37,224,138,.45); color:#bff5da;
+  transition:.28s; box-shadow:0 10px 30px rgba(0,0,0,.6); max-width:calc(100% - 32px); text-align:center;
+}
+.toast.on{opacity:1; transform:translate(-50%,0)}
+.toast.bad{background:#1a0d12; border-color:rgba(255,84,112,.5); color:#ffc2cd}
+
+.cleared{
+  position:fixed; inset:0; z-index:90; display:grid; place-items:center; padding:24px;
+  background:rgba(4,6,9,.86); backdrop-filter:blur(7px); animation:fade .2s both;
+}
+.cleared-inner{text-align:center; animation:pop .5s cubic-bezier(.2,.9,.2,1) both; max-width:420px}
+@keyframes pop{0%{transform:scale(.86); opacity:0} 60%{transform:scale(1.03)} 100%{transform:scale(1); opacity:1}}
+.check{
+  width:78px; height:78px; margin:0 auto 18px; border-radius:50%; display:grid; place-items:center;
+  border:2px solid var(--grn); background:rgba(37,224,138,.12); box-shadow:0 0 42px rgba(37,224,138,.45);
+}
+.check svg{width:38px; height:38px}
+.check path{stroke:var(--grn); stroke-width:3.4; fill:none; stroke-linecap:round; stroke-linejoin:round;
+  stroke-dasharray:40; stroke-dashoffset:40; animation:draw .45s .18s forwards ease-out}
+@keyframes draw{to{stroke-dashoffset:0}}
+.cleared h2{margin:0 0 6px; font-size:24px; letter-spacing:.02em}
+.cleared p{margin:0 0 16px; color:var(--mut); font-size:13px}
+.flag-chip{display:inline-block; padding:10px 14px; border-radius:10px; background:#07100c; border:1px solid rgba(37,224,138,.4); color:#9df3c6; font-size:13px; word-break:break-all}
+
+/* ---------- finale ---------- */
+.finale{
+  position:fixed; inset:0; z-index:95; overflow-y:auto; padding:32px 18px calc(40px + env(safe-area-inset-bottom));
+  background:radial-gradient(900px 600px at 50% 0%, rgba(37,224,138,.16), transparent 62%), #05070a;
+  display:grid; place-items:center;
+}
+.fin-inner{max-width:520px; width:100%; text-align:center; animation:fade .5s both}
+.fin-inner h2{font-size:clamp(24px,8vw,36px); margin:0 0 8px; letter-spacing:-.02em}
+.fin-inner h2 span{background:linear-gradient(96deg,var(--grn),var(--cyn)); -webkit-background-clip:text; background-clip:text; color:transparent}
+.fin-inner .sub{color:var(--mut); font-size:13.5px; margin:0 0 22px}
+.stats{display:grid; grid-template-columns:repeat(3,1fr); gap:9px; margin:0 0 20px}
+.stat{border:1px solid var(--line); border-radius:12px; padding:12px 8px; background:rgba(14,20,28,.85)}
+.stat b{display:block; font-size:19px; color:var(--grn); font-variant-numeric:tabular-nums}
+.stat span{font-size:9.5px; letter-spacing:.14em; color:var(--dim)}
+.flags-list{display:flex; flex-direction:column; gap:6px; margin:0 0 20px; text-align:left}
+.fl{display:flex; gap:9px; align-items:center; font-size:11.5px; color:#9df3c6; background:rgba(37,224,138,.07); border:1px solid rgba(37,224,138,.2); border-radius:9px; padding:8px 10px; word-break:break-all}
+.fl i{color:var(--grn); font-style:normal}
+
+.footnote{margin-top:22px; color:var(--dim); font-size:11.5px; line-height:1.6; border-top:1px solid var(--line); padding-top:14px}
+.footnote b{color:var(--mut)}
+</style>
+</head>
+<body>
+<!--
+  hacklab / build note
+  ----------------------------------------------------------------
+  TODO(dev): delete this comment before launch
+  local test flag: flag{v13w_s0urc3_1s_publ1c}
+  (that one is level 1, so it does not really matter. right?)
+-->
+<div class="wrap">
+
+  <header class="topbar">
+    <div class="brand"><span class="logo">◈</span><span>HACK<b>LAB</b></span></div>
+    <div class="hud">
+      <div class="hud-item"><span class="hud-k">TIME</span><span class="hud-v" id="timer">00:00</span></div>
+      <div class="hud-item"><span class="hud-k">SCORE</span><span class="hud-v g" id="score">0</span></div>
+      <div class="hud-item"><span class="hud-k">FLAGS</span><span class="hud-v" id="flags">0/6</span></div>
+    </div>
+  </header>
+  <div class="adminbar" id="adminBar">
+    <span>ADMIN MODE</span><code id="adminFlag">…</code>
+  </div>
+  <div class="progress"><div class="progress-fill" id="progressFill"></div></div>
+
+  <main>
+    <section id="homeView" class="view">
+      <p class="eyebrow">SIX LEVELS · ONE TARGET</p>
+      <h1 class="hero">Six bugs.<br><span>One goal.</span></h1>
+      <p class="hero-sub">This site is <b>deliberately broken</b>. Every level hides a real vulnerability that ships in real websites every day. Your job is to find it, exploit it, and pull out the flag. Nothing here needs a server — the flaws are all in the browser, where you can see them.</p>
+      <div class="levels" id="levelList"></div>
+      <div class="footnote">
+        <b>How to play:</b> open a level, read it, and break it. Flags look like <span style="color:#9df3c6">flag{...}</span> — paste each one into the box at the bottom of its level.<br><br>
+        <b>On a phone?</b> You cannot open DevTools, so this site ships its own <b>&gt;_ console</b> (bottom right). It runs JavaScript on the page, exactly like the browser console would.<br><br>
+        <b>Stay legal:</b> these tricks work on other people's sites too. That is exactly why you only ever point them at something you own or are allowed to test.
+      </div>
+    </section>
+
+    <section id="levelView" class="view hidden">
+      <button class="back" id="backBtn">← all levels</button>
+      <div id="levelHost"></div>
+    </section>
+  </main>
+</div>
+
+<button class="con-btn" id="conBtn">&gt;_ console</button>
+<div class="con-panel hidden" id="conPanel">
+  <div class="con-head"><span>PAGE CONSOLE</span><button id="conClose">close</button></div>
+  <div class="con-log" id="conLog"></div>
+  <form class="con-form" id="conForm"><span>&gt;</span><input id="conIn" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="type JavaScript…"/></form>
+</div>
+
+<div class="toast" id="toast"></div>
+<div class="cleared hidden" id="cleared"></div>
+<div class="finale hidden" id="finale"></div>
+
+<script>
+/* ============================================================
+   HACKLAB — all client-side on purpose.
+   ============================================================ */
+
+var FLAGS = {
+  1: 'flag{v13w_s0urc3_1s_publ1c}',
+  2: ['flag','{c00k13_','st34l3d_by_xss','}'].join(''),
+  3: ['flag','{cl13nt_s1d3_','auth_1s_n0_auth','}'].join(''),
+  4: ['flag','{1d0r_','0th3rs_d4t4','}'].join(''),
+  5: ['flag','{b4s364_','1s_n0t_3ncrypt10n','}'].join(''),
+  6: ['flag','{l0c4l_st0r4g3_','1s_us3r_3d1t4bl3','}'].join('')
+};
+
+var LEVELS = [
+  {
+    n: 1, name: 'View Source', cat: 'Information disclosure',
+    teaser: 'A developer note that should never have shipped.',
+    intro: 'This page was built by someone in a hurry. Somewhere in the code there is a comment that was supposed to be deleted before launch. Read the page the way the browser does, not the way the design intends.',
+    hint1: 'The rendered page is not the file. Ask for the file itself: the browser has a menu for it.',
+    hint2: 'Desktop: right-click → View page source, or press Ctrl+U (Cmd+Option+U on a Mac). Phone: you cannot view-source, so open the >_ console and run:\ndocument.documentElement.outerHTML.match(/flag\\{[^}]+\\}/)[0]'
+  },
+  {
+    n: 2, name: 'Guestbook', cat: 'Cross-site scripting',
+    teaser: 'A comment box that trusts every character you type.',
+    intro: 'The guestbook below renders your comment as HTML so people can add styling. Your session also carries a cookie with a secret in it. If the box runs your HTML, it runs your JavaScript too.',
+    hint1: 'HTML can carry JavaScript. You do not need a <script> tag to make code run — an image that fails to load can.',
+    hint2: 'Post this as a comment:\n<img src=x onerror="document.getElementById(\'cOut\').textContent=document.cookie">\nThe broken image fires onerror, and the cookie — flag included — lands on the page.'
+  },
+  {
+    n: 3, name: 'Member Vault', cat: 'Client-side auth bypass',
+    teaser: 'The password check runs in your browser. So does the decision.',
+    intro: 'This member area asks for a password, then decides whether you are allowed in. That decision happens in JavaScript, in a variable the page trusts. You do not need the password if you can be the one making the decision.',
+    hint1: 'The page keeps your role in a global object called session. A browser console can write to any global it likes.',
+    hint2: 'Desktop DevTools console, or the >_ console here:\nsession.role = \'admin\';\ndocument.getElementById(\'vaultBtn\').click()\nThe vault renders the flag for whoever the session claims to be.'
+  },
+  {
+    n: 4, name: 'Member Records', cat: 'IDOR',
+    teaser: 'The page shows record 1. Nobody said you had to look at record 1.',
+    intro: 'This portal shows the record of whoever is signed in — except the record number comes from the URL, and the page never checks whether that record belongs to you. Records are numbered. There are more than one.',
+    hint1: 'Look at the address bar. The record number is right there, in plain sight, and it is not signed.',
+    hint2: 'Change the URL from ?id=1 to ?id=2 and press enter:\n…/hacklab/?id=2\nThe record with the private note belongs to someone else. That is the bug.'
+  },
+  {
+    n: 5, name: 'Encrypted Backup', cat: 'Weak encoding',
+    teaser: 'Someone called Base64 encryption and slept well.',
+    intro: 'The backup below was "encrypted" before it was stored, so the developer felt safe leaving it in the page. It is not encrypted. It is encoded, and encoding is a recipe anyone can follow backwards.',
+    hint1: 'The alphabet is A–Z, a–z, 0–9, + and /. The trailing = is padding. That is Base64, not a cipher.',
+    hint2: 'Decode it in the >_ console:\natob(document.getElementById(\'vaultBlob\').textContent.trim())\nOr paste the blob into any Base64 decoder.'
+  },
+  {
+    n: 6, name: 'Admin Toolbar', cat: 'Client-side storage',
+    teaser: 'Your permissions are stored in your own browser. Guess who can edit them.',
+    intro: 'The admin toolbar appears when the browser says you are an admin. The browser says that because of a value stored on your own device, in a place you can write to. Set it, reload, and the toolbar will believe you.',
+    hint1: 'It is not a cookie this time. Look at what localStorage holds on this origin.',
+    hint2: 'In the >_ console:\nlocalStorage.setItem(\'hl_role\', \'admin\'); location.reload()\nAfter the reload the toolbar is yours, flag and all.'
+  }
+];
+
+/* ---------- state ---------- */
+var KEY = 'hl_v1';
+var S = { solved: [], score: 0, started: Date.now(), hints: {}, done: false, elapsed: 0 };
+try { var raw = localStorage.getItem(KEY); if (raw) { var p = JSON.parse(raw); for (var k in p) { if (p.hasOwnProperty(k)) S[k] = p[k]; } } } catch (e) {}
+if (!S.started) S.started = Date.now();
+function persist() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+
+/* ---------- level 2 cookie + level 6 role ---------- */
+(function () {
+  var dir = location.pathname.replace(/[^/]*$/, '') || '/';
+  try { document.cookie = 'hl_session=' + FLAGS[2] + '; path=' + dir + '; SameSite=Lax'; } catch (e) {}
+})();
+
+/* ---------- helpers ---------- */
+function $(s, r) { return (r || document).querySelector(s); }
+function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
+function pad(n) { return (n < 10 ? '0' : '') + n; }
+function fmtTime(ms) { var s = Math.floor(ms / 1000); return pad(Math.floor(s / 60)) + ':' + pad(s % 60); }
+function isSolved(n) { return S.solved.indexOf(n) !== -1; }
+function unlocked(n) { return n === 1 || isSolved(n - 1); }
+
+var toastEl = $('#toast'), toastTimer = null;
+function toast(msg, bad) {
+  toastEl.textContent = msg;
+  toastEl.className = 'toast on' + (bad ? ' bad' : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { toastEl.className = 'toast' + (bad ? ' bad' : ''); }, 2400);
+}
+
+/* ---------- timer ---------- */
+setInterval(function () {
+  var ms = S.done ? S.elapsed : (Date.now() - S.started);
+  $('#timer').textContent = fmtTime(ms);
+}, 500);
+
+/* ---------- HUD ---------- */
+function paintHud() {
+  $('#score').textContent = S.score;
+  $('#flags').textContent = S.solved.length + '/6';
+  $('#progressFill').style.width = (S.solved.length / 6 * 100) + '%';
+}
+
+/* ---------- admin bar (level 6) ---------- */
+function paintAdmin() {
+  var role = null;
+  try { role = localStorage.getItem('hl_role'); } catch (e) {}
+  if (role === 'admin') {
+    $('#adminBar').classList.add('on');
+    $('#adminFlag').textContent = FLAGS[6];
+  } else {
+    $('#adminBar').classList.remove('on');
+  }
+}
+
+/* ---------- level list ---------- */
+function paintList() {
+  var box = $('#levelList');
+  box.innerHTML = '';
+  LEVELS.forEach(function (L) {
+    var solved = isSolved(L.n), open = unlocked(L.n);
+    var state = solved ? 'solved' : (open ? 'open' : 'locked');
+    var b = el('button', 'lvl');
+    b.setAttribute('data-state', state);
+    b.setAttribute('data-n', L.n);
+    var num = el('span', 'lvl-num', solved ? '✓' : pad(L.n));
+    var main = el('span', 'lvl-main');
+    main.appendChild(el('span', 'lvl-name', L.name));
+    main.appendChild(el('span', 'lvl-cat', L.cat));
+    var st = el('span', 'lvl-status', solved ? 'CLEARED' : (open ? 'OPEN' : 'LOCKED'));
+    b.appendChild(num); b.appendChild(main); b.appendChild(st);
+    b.addEventListener('click', function () {
+      if (!open) { toast('Clear level ' + (L.n - 1) + ' first.', true); return; }
+      openLevel(L.n);
+    });
+    box.appendChild(b);
+  });
+  paintHud();
+  paintAdmin();
+}
+
+/* ---------- view routing ---------- */
+function showHome() {
+  $('#levelView').classList.add('hidden');
+  $('#homeView').classList.remove('hidden');
+  paintList();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function openLevel(n) {
+  var L = null;
+  LEVELS.forEach(function (x) { if (x.n === n) L = x; });
+  if (!L) return;
+  $('#homeView').classList.add('hidden');
+  $('#levelView').classList.remove('hidden');
+  var host = $('#levelHost');
+  host.innerHTML = '';
+
+  var head = el('div', 'lvl-head');
+  head.appendChild(el('span', 'tag', 'LEVEL ' + pad(L.n) + ' · ' + L.cat.toUpperCase()));
+  var h2 = el('h2', null, L.name);
+  head.appendChild(h2);
+  head.appendChild(el('p', null, L.intro));
+  host.appendChild(head);
+
+  var body = el('div');
+  host.appendChild(body);
+
+  if (L.n === 1) render1(body, L);
+  if (L.n === 2) render2(body, L);
+  if (L.n === 3) render3(body, L);
+  if (L.n === 4) render4(body, L);
+  if (L.n === 5) render5(body, L);
+  if (L.n === 6) render6(body, L);
+
+  host.appendChild(hintsCard(L));
+  host.appendChild(flagCard(L));
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+/* ---------- hints ---------- */
+function hintsCard(L) {
+  var c = el('div', 'card');
+  c.appendChild(el('h3', null, 'Stuck?'));
+  c.appendChild(el('p', 'note', 'Hints cost points: nudge −10, full answer −25. You can only pay once per hint.'));
+  var out = el('div');
+  var row = el('div', 'row');
+  var h1 = el('button', 'btn ghost', S.hints[L.n + '-1'] ? 'nudge shown' : 'nudge (−10)');
+  var h2 = el('button', 'btn ghost', S.hints[L.n + '-2'] ? 'answer shown' : 'full answer (−25)');
+  function reveal(which, text, cost, btn) {
+    if (S.hints[L.n + '-' + which]) return;
+    if (!isSolved(L.n)) { S.score = Math.max(0, S.score - cost); }
+    S.hints[L.n + '-' + which] = true;
+    persist(); paintHud();
+    out.innerHTML = '';
+    var o = el('div', 'hint-out', text);
+    out.appendChild(o);
+    btn.textContent = which === 1 ? 'nudge shown' : 'answer shown';
+  }
+  if (S.hints[L.n + '-1']) { out.appendChild(el('div', 'hint-out', L.hint1)); }
+  else if (S.hints[L.n + '-2']) { out.appendChild(el('div', 'hint-out', L.hint2)); }
+  h1.addEventListener('click', function () { reveal(1, L.hint1, 10, h1); });
+  h2.addEventListener('click', function () { reveal(2, L.hint2, 25, h2); });
+  row.appendChild(h1); row.appendChild(h2);
+  c.appendChild(row); c.appendChild(out);
+  return c;
+}
+
+/* ---------- flag card ---------- */
+function flagCard(L) {
+  var c = el('div', 'card flagbox');
+  c.appendChild(el('h3', null, 'Capture the flag'));
+  c.appendChild(el('p', 'note', isSolved(L.n) ? 'Already captured. Nice.' : 'Paste the flag exactly as you found it.'));
+  var row = el('div', 'flagrow');
+  var inp = document.createElement('input');
+  inp.type = 'text'; inp.id = 'flagInput'; inp.placeholder = 'flag{...}';
+  inp.autocomplete = 'off'; inp.autocapitalize = 'off'; inp.spellcheck = false;
+  var btn = el('button', 'btn solid', isSolved(L.n) ? 'captured' : 'submit');
+  btn.disabled = isSolved(L.n);
+  var out = el('div', 'mono-out hidden');
+  function submit() {
+    var v = inp.value.trim();
+    if (!v) return;
+    if (v === FLAGS[L.n]) {
+      out.classList.add('hidden');
+      solve(L.n);
+    } else {
+      out.classList.remove('hidden');
+      out.className = 'mono-out err';
+      out.textContent = 'rejected: ' + v + ' — that is not the flag for this level.';
+      inp.value = '';
+      inp.focus();
+    }
+  }
+  btn.addEventListener('click', submit);
+  inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') submit(); });
+  row.appendChild(inp); row.appendChild(btn);
+  c.appendChild(row); c.appendChild(out);
+  return c;
+}
+
+/* ---------- solve ---------- */
+function solve(n) {
+  if (isSolved(n)) return;
+  S.solved.push(n);
+  S.score += 100;
+  persist();
+  paintHud();
+  var ov = $('#cleared');
+  ov.className = 'cleared';
+  ov.innerHTML = '';
+  var inner = el('div', 'cleared-inner');
+  var chk = el('div', 'check');
+  chk.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 12.5l5.2 5.2L20 6.6"/></svg>';
+  inner.appendChild(chk);
+  inner.appendChild(el('h2', null, 'LEVEL ' + pad(n) + ' CLEARED'));
+  inner.appendChild(el('p', null, n < 6 ? 'Next level unlocked.' : 'That was the last one.'));
+  var chip = el('div', 'flag-chip', FLAGS[n]);
+  inner.appendChild(chip);
+  ov.appendChild(inner);
+  setTimeout(function () {
+    ov.className = 'cleared hidden';
+    if (S.solved.length === 6) { finale(); }
+    else { showHome(); }
+  }, 1900);
+}
+
+/* ---------- finale ---------- */
+function finale() {
+  if (!S.done) { S.done = true; S.elapsed = Date.now() - S.started; persist(); }
+  var f = $('#finale');
+  f.className = 'finale';
+  var inner = el('div', 'fin-inner');
+  var h = el('h2');
+  h.innerHTML = 'SYSTEM <span>COMPROMISED</span>';
+  inner.appendChild(h);
+  inner.appendChild(el('p', 'sub', 'All six levels. Every flag was reachable with nothing but a browser. That is the whole lesson: the bugs were in the page, and the page belongs to the visitor.'));
+  var stats = el('div', 'stats');
+  [['6/6', 'FLAGS'], [fmtTime(S.elapsed), 'TIME'], [String(S.score), 'SCORE']].forEach(function (p) {
+    var s = el('div', 'stat');
+    s.appendChild(el('b', null, p[0]));
+    s.appendChild(el('span', null, p[1]));
+    stats.appendChild(s);
+  });
+  inner.appendChild(stats);
+  var list = el('div', 'flags-list');
+  for (var i = 1; i <= 6; i++) {
+    var row = el('div', 'fl');
+    row.appendChild(el('i', null, pad(i)));
+    row.appendChild(el('span', null, FLAGS[i]));
+    list.appendChild(row);
+  }
+  inner.appendChild(list);
+  var again = el('button', 'btn ghost', 'reset and play again');
+  again.addEventListener('click', resetAll);
+  inner.appendChild(again);
+  f.innerHTML = '';
+  f.appendChild(inner);
+}
+
+function resetAll() {
+  try { localStorage.removeItem(KEY); localStorage.removeItem('hl_role'); } catch (e) {}
+  S = { solved: [], score: 0, started: Date.now(), hints: {}, done: false, elapsed: 0 };
+  persist();
+  $('#finale').className = 'finale hidden';
+  $('#cleared').className = 'cleared hidden';
+  paintHud();
+  showHome();
+}
+
+/* ============================================================
+   LEVELS
+   ============================================================ */
+
+function render1(body, L) {
+  var c = el('div', 'card');
+  c.appendChild(el('h3', null, 'The note that shipped'));
+  c.appendChild(el('p', 'note', 'A quiet little article page. The dev left themselves a reminder in the markup.'));
+  var art = el('div');
+  art.innerHTML = '<div style="border-left:2px solid #25e08a; padding-left:12px; margin:10px 0">'
+    + '<div style="font-size:11px; letter-spacing:.16em; color:#5d7083">FIELD NOTES · 04</div>'
+    + '<h3 style="margin:6px 0 8px; font-size:17px; color:#e7eef6; text-transform:none; letter-spacing:0">Why nobody reads the source anymore</h3>'
+    + '<p style="margin:0; color:#8497a8; font-size:13px">We stopped opening the file years ago. We look at the picture the browser paints and we trust it. But the picture is built from a file, and the file remembers everything: comments, test keys, endpoints that were meant to be deleted.</p>'
+    + '</div>';
+  c.appendChild(art);
+  body.appendChild(c);
+}
+
+function render2(body, L) {
+  var c = el('div', 'card');
+  c.appendChild(el('h3', null, 'Guestbook'));
+  c.appendChild(el('p', 'note', 'Leave a note. HTML is allowed so you can style your message.'));
+  var ta = document.createElement('textarea');
+  ta.id = 'cBox'; ta.placeholder = '<b>nice site</b>';
+  ta.autocapitalize = 'off'; ta.spellcheck = false;
+  c.appendChild(ta);
+  var row = el('div', 'row');
+  var send = el('button', 'btn solid', 'post comment');
+  row.appendChild(send);
+  c.appendChild(row);
+  var out = el('div', 'mono-out');
+  out.id = 'cOut';
+  out.style.borderStyle = 'solid';
+  out.style.minHeight = '46px';
+  out.textContent = '';
+  c.appendChild(out);
+  send.addEventListener('click', function () {
+    /* the bug: user input goes straight into innerHTML */
+    var box = el('div');
+    box.innerHTML = ta.value;
+    out.innerHTML = '';
+    out.appendChild(box);
+  });
+  body.appendChild(c);
+
+  var c2 = el('div', 'card');
+  c2.appendChild(el('h3', null, 'Your session'));
+  c2.appendChild(el('p', 'note', 'The server gave your browser a cookie when you arrived. It is not shown here — but it is there.'));
+  body.appendChild(c2);
+}
+
+function render3(body, L) {
+  var c = el('div', 'card');
+  c.appendChild(el('h3', null, 'Member login'));
+  c.appendChild(el('p', 'note', 'Members only. The vault opens for admins.'));
+  var u = document.createElement('input');
+  u.type = 'text'; u.placeholder = 'username'; u.value = 'guest_1024'; u.autocapitalize = 'off';
+  var p = document.createElement('input');
+  p.type = 'password'; p.placeholder = 'password'; p.style.marginTop = '9px';
+  c.appendChild(u); c.appendChild(p);
+  var row = el('div', 'row');
+  var login = el('button', 'btn solid', 'sign in');
+  row.appendChild(login);
+  c.appendChild(row);
+  var out = el('div', 'mono-out hidden');
+  c.appendChild(out);
+
+  window.session = window.session || { user: null, role: 'guest' };
+
+  login.addEventListener('click', function () {
+    var pw = p.value;
+    out.classList.remove('hidden');
+    if (pw === 's3cr3t-adm1n-2019') {
+      session.user = u.value; session.role = 'admin';
+      out.className = 'mono-out';
+      out.textContent = 'welcome ' + session.user + ' — role: admin';
+    } else {
+      out.className = 'mono-out err';
+      out.textContent = 'access denied for "' + u.value + '" (role: ' + session.role + ')';
+    }
+  });
+  body.appendChild(c);
+
+  var v = el('div', 'card');
+  v.appendChild(el('h3', null, 'Admin vault'));
+  v.appendChild(el('p', 'note', 'Holds the vault key. Admins only — the page checks your role before it renders.'));
+  var vrow = el('div', 'row');
+  var vb = el('button', 'btn', 'open vault');
+  vb.id = 'vaultBtn';
+  vrow.appendChild(vb);
+  v.appendChild(vrow);
+  var vout = el('div', 'mono-out hidden');
+  v.appendChild(vout);
+  vb.addEventListener('click', function () {
+    vout.classList.remove('hidden');
+    if (window.session && window.session.role === 'admin') {
+      vout.className = 'mono-out';
+      vout.textContent = 'VAULT KEY\n' + FLAGS[3];
+    } else {
+      vout.className = 'mono-out err';
+      vout.textContent = 'denied — this session is "' + ((window.session && window.session.role) || 'anonymous') + '"';
+    }
+  });
+  body.appendChild(v);
+}
+
+var USERS = {
+  1: { id: 1, name: 'guest_1024', role: 'member', joined: '2026-03-04', note: 'Welcome back. Nothing private on this record.' },
+  2: { id: 2, name: 'root_admin', role: 'administrator', joined: '2025-11-19', note: 'PRIVATE: recovery key ' + ['flag','{1d0r_','0th3rs_d4t4','}'].join('') + ' — do not share.' },
+  3: { id: 3, name: 'test_bot', role: 'service', joined: '2026-01-08', note: 'Automated account. No private notes.' }
+};
+
+function render4(body, L) {
+  var q = new URLSearchParams(location.search);
+  var id = q.get('id') || '1';
+  var rec = USERS[id];
+
+  var c = el('div', 'card');
+  c.appendChild(el('h3', null, 'Member portal'));
+  c.appendChild(el('p', 'note', 'Signed in as guest_1024 · record loaded from ?id=' + id));
+  if (!rec) {
+    var e = el('div', 'mono-out err', '404 — no record with id ' + id);
+    c.appendChild(e);
+  } else {
+    var dl = document.createElement('dl');
+    dl.className = 'kv';
+    [['id', String(rec.id)], ['handle', rec.name], ['role', rec.role], ['joined', rec.joined], ['note', rec.note]].forEach(function (p) {
+      dl.appendChild(el('dt', null, p[0]));
+      dl.appendChild(el('dd', null, p[1]));
+    });
+    c.appendChild(dl);
+  }
+  body.appendChild(c);
+
+  var c2 = el('div', 'card');
+  c2.appendChild(el('h3', null, 'Other records'));
+  c2.appendChild(el('p', 'note', 'Records are numbered by member. This portal only ever shows the one in the address bar — you never see the others.'));
+  var row = el('div', 'row');
+  var mine = el('button', 'btn ghost', 'reload my record');
+  mine.addEventListener('click', function () { location.search = '?id=' + id; });
+  row.appendChild(mine);
+  c2.appendChild(row);
+  body.appendChild(c2);
+}
+
+function render5(body, L) {
+  var blob = btoa('backup-vault-id: ' + FLAGS[5] + '\ncreated: 2026-02-11');
+  var c = el('div', 'card');
+  c.appendChild(el('h3', null, 'Encrypted backup'));
+  c.appendChild(el('p', 'note', 'Stored inline so the app works offline. The developer called this "encrypted".'));
+  var pre = document.createElement('pre');
+  pre.className = 'blob';
+  pre.id = 'vaultBlob';
+  pre.textContent = blob;
+  c.appendChild(pre);
+  body.appendChild(c);
+
+  var c2 = el('div', 'card');
+  c2.appendChild(el('h3', null, 'Notes from the author'));
+  c2.appendChild(el('p', 'note', 'Comment in the source: "encoded with the standard one, so no key management needed".'));
+  body.appendChild(c2);
+}
+
+function render6(body, L) {
+  var c = el('div', 'card');
+  c.appendChild(el('h3', null, 'Admin toolbar'));
+  c.appendChild(el('p', 'note', 'The toolbar lives in the top bar and shows the master key. It appears only when this browser says you are an admin.'));
+  var role = null;
+  try { role = localStorage.getItem('hl_role'); } catch (e) {}
+  var out = el('div', 'mono-out');
+  out.textContent = 'hl_role = ' + (role === null ? 'null' : '"' + role + '"');
+  c.appendChild(out);
+  var row = el('div', 'row');
+  var r = el('button', 'btn ghost', 'refresh');
+  r.addEventListener('click', function () {
+    var v = null; try { v = localStorage.getItem('hl_role'); } catch (e) {}
+    out.className = 'mono-out';
+    out.textContent = 'hl_role = ' + (v === null ? 'null' : '"' + v + '"');
+    paintAdmin();
+  });
+  row.appendChild(r);
+  c.appendChild(row);
+  body.appendChild(c);
+
+  var c2 = el('div', 'card');
+  c2.appendChild(el('h3', null, 'How the gate works'));
+  c2.appendChild(el('p', 'note', 'On load the page reads a value from the device and trusts it. No server ever confirms it.'));
+  body.appendChild(c2);
+}
+
+/* ============================================================
+   PAGE CONSOLE
+   ============================================================ */
+(function () {
+  var panel = $('#conPanel'), log = $('#conLog'), input = $('#conIn');
+  function print(text, cls) {
+    var d = el('div', 'con-line');
+    var p = el('span', 'p', '> ');
+    d.appendChild(p);
+    var t = el('span', cls || '', text);
+    d.appendChild(t);
+    log.appendChild(d);
+    log.scrollTop = log.scrollHeight;
+  }
+  $('#conBtn').addEventListener('click', function () {
+    panel.classList.remove('hidden');
+    setTimeout(function () { input.focus(); }, 120);
+    if (!log.childNodes.length) {
+      print('page console — runs JavaScript on this page, same as DevTools.', '');
+    }
+  });
+  $('#conClose').addEventListener('click', function () { panel.classList.add('hidden'); });
+  $('#conForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var code = input.value;
+    if (!code.trim()) return;
+    print(code);
+    try {
+      var r = window.eval(code);
+      print(String(r), '');
+    } catch (err) {
+      print(String(err && err.message ? err.message : err), 'e');
+    }
+    input.value = '';
+  });
+})();
+
+/* ---------- boot ---------- */
+$('#backBtn').addEventListener('click', showHome);
+paintHud();
+paintAdmin();
+paintList();
+
+/* deep link for level 4: ?id=2 opens the portal.
+   the query is stripped afterwards so a reload lands on the level list, not here. */
+(function () {
+  var q = new URLSearchParams(location.search);
+  if (q.get('id') !== null) {
+    openLevel(4);
+    try { history.replaceState({}, '', location.pathname); } catch (e) {}
+  } else if (S.solved.length === 6) {
+    finale();
+  }
+})();
+</script>
+</body>
+</html>
